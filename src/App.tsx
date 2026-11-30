@@ -1,5 +1,5 @@
 import './index.css'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
 	InitialStateSchema,
 	type Chapter,
@@ -87,11 +87,14 @@ export default function RSVPReader({ initial }: RSVPReaderProps) {
 		setScreen('input')
 	}, [save, pause])
 
-	const settings = (
-		<>
-			<FontPicker font={font} onPick={pickFont} />
-			<PaletteToggle palette={palette} onToggle={togglePalette} />
-		</>
+	const settings = useMemo(
+		() => (
+			<>
+				<FontPicker font={font} onPick={pickFont} />
+				<PaletteToggle palette={palette} onToggle={togglePalette} />
+			</>
+		),
+		[font, palette, pickFont, togglePalette],
 	)
 
 	return (

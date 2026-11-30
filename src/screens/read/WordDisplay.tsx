@@ -1,10 +1,11 @@
+import { memo } from 'react'
 import { getORP, type Chunk } from '../../tokenizer'
 import { FONT_CONFIG } from '../../fonts'
 import type { FontChoice } from '../../schema'
 
 const RAIL = '3.2rem'
 
-function FocusGuides() {
+const FocusGuides = memo(function FocusGuides() {
 	const line = 'absolute bg-guide'
 	return (
 		<div className="absolute inset-0 pointer-events-none">
@@ -26,7 +27,7 @@ function FocusGuides() {
 			<div className={`${line} left-1/2 w-px h-[8px]`} style={{ top: `calc(50% + ${RAIL})` }} />
 		</div>
 	)
-}
+})
 
 function GhostQuote({ side, family }: { side: 'left' | 'right'; family: string }) {
 	return (

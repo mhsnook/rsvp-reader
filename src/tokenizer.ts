@@ -69,6 +69,13 @@ export function smartifyQuotes(text: string): string {
 }
 
 /**
+ * Any delay at or above this ends a sentence, both for chunking and for the
+ * sentence list. Long-number (2x) and ellipsis (2.5x) pauses count too.
+ */
+export const SENTENCE_END_DELAY = 1.8
+export const PARAGRAPH_END_DELAY = 4
+
+/**
  * Tokenize text into words with per-word delay multipliers.
  *
  * Delays: comma → 1.3x, period/semicolon/!/? → 1.8x, ellipsis → 2.5x,
@@ -155,7 +162,7 @@ export function tokenize(text: string): {
 			let d = 1
 			const stripped = w.replace(/[)}\]\u201d\u2019\u00bb]+$/, '')
 			if (/\.{2,}$/.test(stripped) || /\u2026$/.test(stripped)) d = 2.5
-			else if (/[.!?]$/.test(stripped)) d = 1.8
+			else if (/[.!?]$/.test(stripped)) d = SENTENCE_END_DELAY
 			else if (/[,;]$/.test(stripped)) d = 1.3
 			if (hasLongNumber(w)) d = Math.max(d, 2)
 
@@ -164,7 +171,7 @@ export function tokenize(text: string): {
 			// Reset quote depth at sentence boundaries too — unbalanced quotes
 			// from OCR/extraction within a paragraph would otherwise taint all
 			// subsequent sentences. Multi-sentence quotes are rare in practice.
-			if (d >= 1.8) depth = 0
+			if (d >= SENTENCE_END_DELAY) depth = 0
 		}
 
 		if (p < paragraphs.length - 1 && words.length > 0) {
@@ -174,7 +181,10 @@ export function tokenize(text: string): {
 			const nextIsBlockquote = nextPara.startsWith('>')
 
 			if (!endsWithColon && !nextIsBlockquote) {
-				delays[delays.length - 1] = Math.max(delays[delays.length - 1], 4)
+				delays[delays.length - 1] = Math.max(
+					delays[delays.length - 1],
+					PARAGRAPH_END_DELAY,
+				)
 			}
 		}
 	}
@@ -216,7 +226,7 @@ export function chunkWords(
 		}))
 	}
 
-	const HARD = 1.8
+	const HARD = SENTENCE_END_DELAY
 	const SOFT = 1.3
 	const LOOKAHEAD = 3
 	const softFloor = Math.ceil(targetSize / 2)
