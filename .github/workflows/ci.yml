@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  scenes:
+    name: Scenes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec scenetest install --with-deps chromium
+      - name: Start the dev server
+        run: |
+          pnpm exec vite --port 5173 --strictPort > vite.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf http://localhost:5173/ > /dev/null; do sleep 1; done'
+      - run: pnpm test:scenes
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenetest-report
+          path: |
+            scenetest/.reports
+            vite.log
