@@ -1,35 +1,42 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FONT_CONFIG } from '../fonts'
-import { CHUNK_SIZES, MAX_WPM, MIN_WPM, type ChunkSize, type FontChoice } from '../schema'
-import { WPM_STEP, type Playback } from '../usePlayback'
+import { CHUNK_SIZES, MAX_WPM, MIN_WPM, type FontChoice } from '../schema'
+import { usePlayback, usePlaybackActions, WPM_STEP } from '../playback'
 import { GhostButton, PlayButton } from '../components/buttons'
-import { WordDisplay } from './read/WordDisplay'
+import { FocusGuides, WordDisplay } from './read/WordDisplay'
 import { SentenceNav } from './read/SentenceNav'
 
-function useReaderKeys(
-	p: Playback,
-	setFocusMode: (f: boolean | ((f: boolean) => boolean)) => void,
-) {
-	const { togglePlay, rewind, forward, faster, slower, dismissChapter } = p
+type SetFocusMode = (f: boolean | ((f: boolean) => boolean)) => void
+
+const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'submit'])
+
+/** The wpm slider is an <input> too, and must keep the shortcuts working. */
+function isTextEntry(target: EventTarget | null): boolean {
+	if (target instanceof HTMLTextAreaElement) return true
+	if (target instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(target.type)
+	return target instanceof HTMLElement && target.isContentEditable
+}
+
+function useReaderKeys(setFocusMode: SetFocusMode) {
+	const a = usePlaybackActions()
 	useEffect(() => {
 		const actions: Record<string, () => void> = {
-			Space: togglePlay,
+			Space: a.togglePlay,
 			ArrowLeft: () => {
-				dismissChapter()
-				rewind()
+				a.dismissChapter()
+				a.rewind()
 			},
 			ArrowRight: () => {
-				dismissChapter()
-				forward()
+				a.dismissChapter()
+				a.forward()
 			},
-			ArrowUp: faster,
-			ArrowDown: slower,
+			ArrowUp: a.faster,
+			ArrowDown: a.slower,
 			Escape: () => setFocusMode(false),
 			f: () => setFocusMode((f) => !f),
 		}
 		const handler = (e: globalThis.KeyboardEvent) => {
-			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
-				return
+			if (isTextEntry(e.target)) return
 			const action = actions[e.code] ?? actions[e.key.toLowerCase()]
 			if (!action) return
 			e.preventDefault()
@@ -37,33 +44,102 @@ function useReaderKeys(
 		}
 		window.addEventListener('keydown', handler)
 		return () => window.removeEventListener('keydown', handler)
-	}, [togglePlay, rewind, forward, faster, slower, dismissChapter, setFocusMode])
+	}, [a, setFocusMode])
 }
 
-function TransportButtons({ p, onBack }: { p: Playback; onBack: () => void }) {
+function PlayToggle() {
+	const playing = usePlayback((s) => s.playing)
+	return <PlayButton playing={playing} onClick={usePlaybackActions().togglePlay} />
+}
+
+function TransportButtons({ onBack }: { onBack: () => void }) {
+	const { rewind, forward } = usePlaybackActions()
 	return (
 		<>
 			<GhostButton onClick={onBack}>← back</GhostButton>
-			<GhostButton onClick={p.rewind}>↩ 5s</GhostButton>
-			<PlayButton playing={p.playing} onClick={p.togglePlay} />
-			<GhostButton onClick={p.forward}>5s ↪</GhostButton>
+			<GhostButton onClick={rewind}>↩ 5s</GhostButton>
+			<PlayToggle />
+			<GhostButton onClick={forward}>5s ↪</GhostButton>
 		</>
 	)
 }
 
-function ChapterOverlay({
-	title,
-	font,
-	onContinue,
-}: {
-	title: string
-	font: FontChoice
-	onContinue: () => void
-}) {
+function WpmControl() {
+	const wpm = usePlayback((s) => s.wpm)
+	const { setWpm } = usePlaybackActions()
+	return (
+		<div className="flex items-center gap-2.5 flex-1 min-w-[140px] max-w-72">
+			<span className="text-xs text-ink-muted whitespace-nowrap">{wpm} wpm</span>
+			<input
+				type="range"
+				min={MIN_WPM}
+				max={MAX_WPM}
+				step={WPM_STEP}
+				value={wpm}
+				onChange={(e) => setWpm(Number(e.target.value))}
+				className="flex-1 accent-amber-500 h-1"
+			/>
+		</div>
+	)
+}
+
+function ChunkSizePicker() {
+	const chunkSize = usePlayback((s) => s.chunkSize)
+	const { setChunkSize } = usePlaybackActions()
+	return (
+		<div className="flex items-center gap-1 text-ink-muted text-[11px]" title="Words per chunk">
+			<span className="hidden sm:inline mr-1">chunk</span>
+			{CHUNK_SIZES.map((n) => (
+				<button
+					key={n}
+					onClick={() => setChunkSize(n)}
+					className={`w-6 h-6 rounded text-[11px] cursor-pointer transition-colors ${
+						chunkSize === n
+							? 'bg-amber-500 text-white font-bold'
+							: 'border-control border text-ink-muted hover:border-control-hover hover:text-control-ink-hover'
+					}`}
+				>
+					{n}
+				</button>
+			))}
+		</div>
+	)
+}
+
+function MobileJump() {
+	const idx = usePlayback((s) => s.idx)
+	const total = usePlayback((s) => s.doc.words.length)
+	const { jumpTo } = usePlaybackActions()
+	return (
+		<span
+			onClick={() => {
+				const input = window.prompt(`Jump to word index (0–${total - 1}):`, String(idx))
+				if (input !== null) jumpTo(parseInt(input, 10))
+			}}
+			className="md:hidden text-[11px] text-ink-muted cursor-pointer hover:underline ml-auto"
+			title="Tap to jump to index"
+		>
+			#{idx.toLocaleString()}
+		</span>
+	)
+}
+
+function KeyHints() {
+	return (
+		<p className="hidden md:block ml-auto text-[11px] text-ink-faint tracking-wide">
+			space · pause &nbsp;·&nbsp; ←→ skip &nbsp;·&nbsp; ↑↓ speed &nbsp;·&nbsp; f focus
+		</p>
+	)
+}
+
+function ChapterOverlay({ font }: { font: FontChoice }) {
+	const title = usePlayback((s) => s.chapterTitle)
+	const { togglePlay } = usePlaybackActions()
+	if (title === null) return null
 	return (
 		<div
 			className="fixed inset-0 z-40 flex flex-col items-center justify-center cursor-pointer bg-overlay"
-			onClick={onContinue}
+			onClick={togglePlay}
 		>
 			<p className="text-xs tracking-[0.3em] uppercase text-ink-muted mb-4">
 				Chapter
@@ -79,7 +155,14 @@ function ChapterOverlay({
 	)
 }
 
-function ProgressBar({ pct, vertical }: { pct: number; vertical: boolean }) {
+const usePct = () =>
+	usePlayback((s) => {
+		const total = s.doc.words.length
+		return Math.round((total > 1 ? s.idx / (total - 1) : 0) * 100)
+	})
+
+function ProgressBar({ vertical }: { vertical: boolean }) {
+	const pct = usePct()
 	return (
 		<div className="bg-track rounded-md h-full flex-1 relative overflow-hidden">
 			<div
@@ -101,11 +184,38 @@ function ProgressBar({ pct, vertical }: { pct: number; vertical: boolean }) {
 	)
 }
 
-function ProgressPanel({ p }: { p: Playback }) {
+function Pct() {
+	return <p className="text-ink font-semibold">{usePct()}%</p>
+}
+
+function WordCount({ onClick }: { onClick: (idx: number) => void }) {
+	const idx = usePlayback((s) => s.idx)
+	const total = usePlayback((s) => s.doc.words.length)
+	return (
+		<span
+			onClick={() => onClick(idx)}
+			className="cursor-pointer hover:underline"
+			title="Click to jump to index"
+		>
+			{idx.toLocaleString()} / {total.toLocaleString()} words
+		</span>
+	)
+}
+
+function TimeLeft() {
+	const wpm = usePlayback((s) => s.wpm)
+	const minsLeft = usePlayback((s) => Math.ceil((s.doc.words.length - s.idx) / s.wpm))
+	return (
+		<p className="hidden md:block">
+			~{minsLeft < 1 ? '<1' : minsLeft}m left @ {wpm}wpm
+		</p>
+	)
+}
+
+function ProgressPanel() {
 	const [jumpInput, setJumpInput] = useState<string | null>(null)
-	const total = p.words.length
-	const pct = Math.round((total > 1 ? p.idx / (total - 1) : 0) * 100)
-	const minsLeft = Math.ceil((total - p.idx) / p.wpm)
+	const total = usePlayback((s) => s.doc.words.length)
+	const { jumpTo } = usePlaybackActions()
 
 	return (
 		<div
@@ -123,19 +233,19 @@ function ProgressPanel({ p }: { p: Playback }) {
 				Progress
 			</p>
 			<div className="flex-1 flex md:hidden h-2 relative">
-				<ProgressBar pct={pct} vertical={false} />
+				<ProgressBar vertical={false} />
 			</div>
 			<div className="hidden md:flex flex-1 flex-col max-h-80">
-				<ProgressBar pct={pct} vertical />
+				<ProgressBar vertical />
 			</div>
 			<div className="text-xs text-ink-muted leading-loose md:mt-5 md:h-20 overflow-hidden shrink-0">
-				<p className="text-ink font-semibold">{pct}%</p>
+				<Pct />
 				<p className="hidden md:block">
 					{jumpInput !== null ? (
 						<form
 							onSubmit={(e) => {
 								e.preventDefault()
-								p.jumpTo(parseInt(jumpInput, 10))
+								jumpTo(parseInt(jumpInput, 10))
 								setJumpInput(null)
 							}}
 							className="inline"
@@ -152,46 +262,31 @@ function ProgressPanel({ p }: { p: Playback }) {
 							/ {total.toLocaleString()}
 						</form>
 					) : (
-						<span
-							onClick={() => setJumpInput(String(p.idx))}
-							className="cursor-pointer hover:underline"
-							title="Click to jump to index"
-						>
-							{p.idx.toLocaleString()} / {total.toLocaleString()} words
-						</span>
+						<WordCount onClick={(idx) => setJumpInput(String(idx))} />
 					)}
 				</p>
-				<p className="hidden md:block">
-					~{minsLeft < 1 ? '<1' : minsLeft}m left @ {p.wpm}wpm
-				</p>
+				<TimeLeft />
 			</div>
 		</div>
 	)
 }
 
 export function ReadScreen({
-	playback: p,
 	font,
-	chunkSize,
-	onPickChunkSize,
 	focusMode,
 	setFocusMode,
 	onBack,
 	settings,
 }: {
-	playback: Playback
 	font: FontChoice
-	chunkSize: ChunkSize
-	onPickChunkSize: (n: ChunkSize) => void
 	focusMode: boolean
-	setFocusMode: (f: boolean | ((f: boolean) => boolean)) => void
+	setFocusMode: SetFocusMode
 	onBack: () => void
 	settings: ReactNode
 }) {
-	useReaderKeys(p, setFocusMode)
+	useReaderKeys(setFocusMode)
 	const isTouchDevice = useMemo(() => navigator.maxTouchPoints > 0, [])
-	const word = p.words[p.idx] || ''
-	const inQuote = (p.quoteDepths[p.idx] || 0) > 0
+	const name = usePlayback((s) => s.doc.name)
 
 	return (
 		<div
@@ -203,11 +298,9 @@ export function ReadScreen({
 					   md:grid-cols-[160px_1fr_220px] md:grid-rows-[1fr_64px]`
 				}`}
 		>
-			{p.chapterTitle !== null && (
-				<ChapterOverlay title={p.chapterTitle} font={font} onContinue={p.togglePlay} />
-			)}
+			<ChapterOverlay font={font} />
 
-			{!focusMode && <ProgressPanel p={p} />}
+			{!focusMode && <ProgressPanel />}
 
 			<div
 				className={`flex flex-col items-center justify-center relative ${
@@ -217,17 +310,12 @@ export function ReadScreen({
 					if (!focusMode) setFocusMode(true)
 				}}
 			>
-				<WordDisplay
-					word={word}
-					inQuote={inQuote}
-					chunk={p.currentChunk}
-					chunkSize={chunkSize}
-					font={font}
-				/>
+				<FocusGuides />
+				<WordDisplay font={font} />
 
-				{p.name && !focusMode && (
+				{name && !focusMode && (
 					<p className="absolute bottom-4 text-[11px] text-ink-faint truncate max-w-xs">
-						{p.name}
+						{name}
 					</p>
 				)}
 
@@ -236,7 +324,7 @@ export function ReadScreen({
 						className="absolute bottom-4 left-4 flex items-center gap-2 z-30"
 						onClick={(e) => e.stopPropagation()}
 					>
-						<TransportButtons p={p} onBack={onBack} />
+						<TransportButtons onBack={onBack} />
 						<GhostButton
 							onClick={() => setFocusMode(false)}
 							className="ml-2"
@@ -248,71 +336,16 @@ export function ReadScreen({
 				)}
 			</div>
 
-			{!focusMode && (
-				<SentenceNav
-					words={p.words}
-					delays={p.delays}
-					chapters={p.chapters}
-					idx={p.idx}
-					onJump={p.jumpTo}
-				/>
-			)}
+			{!focusMode && <SentenceNav />}
 
 			{!focusMode && (
 				<div className="flex flex-wrap items-center gap-2 md:gap-4 px-3 md:px-6 py-2 md:py-0 border-t border-rule bg-surface order-4 md:order-none md:col-span-3">
-					<TransportButtons p={p} onBack={onBack} />
-
-					<div className="flex items-center gap-2.5 flex-1 min-w-[140px] max-w-72">
-						<span className="text-xs text-ink-muted whitespace-nowrap">{p.wpm} wpm</span>
-						<input
-							type="range"
-							min={MIN_WPM}
-							max={MAX_WPM}
-							step={WPM_STEP}
-							value={p.wpm}
-							onChange={(e) => p.setWpm(Number(e.target.value))}
-							className="flex-1 accent-amber-500 h-1"
-						/>
-					</div>
-
-					<div className="flex items-center gap-1 text-ink-muted text-[11px]" title="Words per chunk">
-						<span className="hidden sm:inline mr-1">chunk</span>
-						{CHUNK_SIZES.map((n) => (
-							<button
-								key={n}
-								onClick={() => onPickChunkSize(n)}
-								className={`w-6 h-6 rounded text-[11px] cursor-pointer transition-colors ${
-									chunkSize === n
-										? 'bg-amber-500 text-white font-bold'
-										: 'border-control border text-ink-muted hover:border-control-hover hover:text-control-ink-hover'
-								}`}
-							>
-								{n}
-							</button>
-						))}
-					</div>
-
+					<TransportButtons onBack={onBack} />
+					<WpmControl />
+					<ChunkSizePicker />
 					{settings}
-
-					<span
-						onClick={() => {
-							const input = window.prompt(
-								`Jump to word index (0–${p.words.length - 1}):`,
-								String(p.idx),
-							)
-							if (input !== null) p.jumpTo(parseInt(input, 10))
-						}}
-						className="md:hidden text-[11px] text-ink-muted cursor-pointer hover:underline ml-auto"
-						title="Tap to jump to index"
-					>
-						#{p.idx.toLocaleString()}
-					</span>
-
-					{!isTouchDevice && (
-						<p className="hidden md:block ml-auto text-[11px] text-ink-faint tracking-wide">
-							space · pause &nbsp;·&nbsp; ←→ skip &nbsp;·&nbsp; ↑↓ speed &nbsp;·&nbsp; f focus
-						</p>
-					)}
+					<MobileJump />
+					{!isTouchDevice && <KeyHints />}
 				</div>
 			)}
 		</div>
