@@ -30,7 +30,7 @@ const SentenceRow = memo(function SentenceRow({
 	onLongPressEnd: () => void
 }) {
 	return (
-		<div className="relative">
+		<div className="relative" data-key={s.start}>
 			{chapterTitle !== undefined && (
 				<p className="text-[9px] tracking-[0.2em] text-amber-600 uppercase mt-2 mb-1 px-2 truncate hidden md:block">
 					{chapterTitle}
@@ -38,6 +38,7 @@ const SentenceRow = memo(function SentenceRow({
 			)}
 			<button
 				data-active={isCurrent}
+				data-testid="sentence"
 				onClick={() => onJump(s.start)}
 				onMouseEnter={() => onHover(i)}
 				onMouseLeave={() => onHover(null)}
@@ -124,6 +125,7 @@ export function SentenceNav() {
 			</p>
 			<div
 				ref={sidebarRef}
+				data-testid="sentence-list"
 				className="overflow-x-auto md:overflow-x-hidden md:overflow-y-auto flex-1 flex md:block gap-1 md:gap-0 md:space-y-0.5"
 			>
 				{sentences.map((s, i) => (

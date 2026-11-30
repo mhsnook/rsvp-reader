@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@scenetest/scenes': patches/@scenetest__scenes.patch

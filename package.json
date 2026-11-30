@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
     "lint": "eslint .",
+    "test": "vitest run",
+    "test:scenes": "scenetest",
     "preview": "vite preview",
     "deploy": "pnpm run build && wrangler deploy"
   },
@@ -17,12 +20,14 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "tailwindcss": "^4.2.3",
-    "vitest": "^4.1.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@scenetest/checks": "^0.13.1",
+    "@scenetest/scenes": "^0.17.0",
+    "@scenetest/vite-plugin": "^0.17.0",
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -32,9 +37,11 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "jsdom": "^29.0.1",
+    "playwright": "^1.65.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.56.1",
     "vite": "^8.0.0",
+    "vitest": "^4.1.12",
     "wrangler": "^4.0.0"
   }
 }
