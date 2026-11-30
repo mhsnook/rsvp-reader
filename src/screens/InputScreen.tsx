@@ -10,7 +10,7 @@ import type { Chapter } from '../schema'
 import { extractPdfText } from '../pdf'
 import { loadPositions, loadTexts } from '../storage'
 import { Modal } from '../components/Modal'
-import { defaultName } from '../usePlayback'
+import { defaultName } from '../playback'
 
 export function InputScreen({
 	settings,

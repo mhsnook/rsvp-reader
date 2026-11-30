@@ -1,21 +1,13 @@
 import './index.css'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
 	InitialStateSchema,
 	type Chapter,
-	type ChunkSize,
 	type FontChoice,
 	type InitialState,
 } from './schema'
-import {
-	loadChunkSize,
-	loadFont,
-	loadPalette,
-	saveChunkSize,
-	saveFont,
-	savePalette,
-} from './storage'
-import { useAutosave, usePlayback } from './usePlayback'
+import { loadFont, loadPalette, saveFont, savePalette } from './storage'
+import { createPlayback, PlaybackProvider, runPlayback } from './playback'
 import { FontPicker, PaletteToggle } from './components/buttons'
 import { InputScreen } from './screens/InputScreen'
 import { ReadScreen } from './screens/ReadScreen'
@@ -40,18 +32,23 @@ function validInitial(initial: InitialState | undefined): InitialState | undefin
 }
 
 export default function RSVPReader({ initial }: RSVPReaderProps) {
-	const [start] = useState(() => validInitial(initial))
+	const [{ store, persistInitial }] = useState(() => createPlayback(validInitial(initial)))
 	const [palette, setPalette] = useState(loadPalette)
 	const [font, setFont] = useState(loadFont)
-	const [chunkSize, setChunkSize] = useState(loadChunkSize)
-	const playback = usePlayback(chunkSize, start)
 	const [screen, setScreen] = useState<Screen>(() =>
-		playback.words.length > 0 ? 'read' : 'input',
+		store.getState().doc.words.length > 0 ? 'read' : 'input',
 	)
 	const [focusMode, setFocusMode] = useState(
-		() => screen === 'read' && (start?.focusMode ?? false),
+		() => screen === 'read' && (initial?.focusMode ?? false),
 	)
-	useAutosave(playback.save, screen === 'read')
+
+	useEffect(persistInitial, [persistInitial])
+	useEffect(() => runPlayback(store), [store])
+	useEffect(() => {
+		if (screen !== 'read') return
+		const id = setInterval(store.getState().actions.save, 3000)
+		return () => clearInterval(id)
+	}, [screen, store])
 
 	const togglePalette = useCallback(() => {
 		setPalette((p) => {
@@ -66,53 +63,43 @@ export default function RSVPReader({ initial }: RSVPReaderProps) {
 		saveFont(f)
 	}, [])
 
-	const pickChunkSize = useCallback((n: ChunkSize) => {
-		setChunkSize(n)
-		saveChunkSize(n)
-	}, [])
-
-	const { open, save, pause } = playback
-
 	const openReading = useCallback(
 		(text: string, name: string, chapters?: Chapter[]) => {
-			if (open({ text, name, chapters })) setScreen('read')
+			if (store.getState().actions.open({ text, name, chapters })) setScreen('read')
 		},
-		[open],
+		[store],
 	)
 
 	const handleBack = useCallback(() => {
+		const { save, pause } = store.getState().actions
 		save()
 		pause()
 		setFocusMode(false)
 		setScreen('input')
-	}, [save, pause])
+	}, [store])
 
-	const settings = useMemo(
-		() => (
-			<>
-				<FontPicker font={font} onPick={pickFont} />
-				<PaletteToggle palette={palette} onToggle={togglePalette} />
-			</>
-		),
-		[font, palette, pickFont, togglePalette],
+	const settings = (
+		<>
+			<FontPicker font={font} onPick={pickFont} />
+			<PaletteToggle palette={palette} onToggle={togglePalette} />
+		</>
 	)
 
 	return (
-		<div data-palette={palette} className="bg-page">
-			{screen === 'input' ? (
-				<InputScreen settings={settings} onOpen={openReading} />
-			) : (
-				<ReadScreen
-					playback={playback}
-					font={font}
-					chunkSize={chunkSize}
-					onPickChunkSize={pickChunkSize}
-					focusMode={focusMode}
-					setFocusMode={setFocusMode}
-					onBack={handleBack}
-					settings={settings}
-				/>
-			)}
-		</div>
+		<PlaybackProvider value={store}>
+			<div data-palette={palette} className="bg-page">
+				{screen === 'input' ? (
+					<InputScreen settings={settings} onOpen={openReading} />
+				) : (
+					<ReadScreen
+						font={font}
+						focusMode={focusMode}
+						setFocusMode={setFocusMode}
+						onBack={handleBack}
+						settings={settings}
+					/>
+				)}
+			</div>
+		</PlaybackProvider>
 	)
 }

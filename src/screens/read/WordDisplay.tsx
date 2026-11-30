@@ -1,11 +1,11 @@
-import { memo } from 'react'
-import { getORP, type Chunk } from '../../tokenizer'
+import { getORP } from '../../tokenizer'
+import { usePlayback } from '../../playback'
 import { FONT_CONFIG } from '../../fonts'
 import type { FontChoice } from '../../schema'
 
 const RAIL = '3.2rem'
 
-const FocusGuides = memo(function FocusGuides() {
+export function FocusGuides() {
 	const line = 'absolute bg-guide'
 	return (
 		<div className="absolute inset-0 pointer-events-none">
@@ -27,7 +27,7 @@ const FocusGuides = memo(function FocusGuides() {
 			<div className={`${line} left-1/2 w-px h-[8px]`} style={{ top: `calc(50% + ${RAIL})` }} />
 		</div>
 	)
-})
+}
 
 function GhostQuote({ side, family }: { side: 'left' | 'right'; family: string }) {
 	return (
@@ -47,19 +47,11 @@ function GhostQuote({ side, family }: { side: 'left' | 'right'; family: string }
 	)
 }
 
-export function WordDisplay({
-	word,
-	inQuote,
-	chunk,
-	chunkSize,
-	font,
-}: {
-	word: string
-	inQuote: boolean
-	chunk: Chunk | undefined
-	chunkSize: number
-	font: FontChoice
-}) {
+export function WordDisplay({ font }: { font: FontChoice }) {
+	const word = usePlayback((s) => s.doc.words[s.idx] ?? '')
+	const inQuote = usePlayback((s) => (s.doc.quoteDepths[s.idx] ?? 0) > 0)
+	const chunk = usePlayback((s) => s.chunks[s.wordToChunk[s.idx] ?? 0])
+	const chunkSize = usePlayback((s) => s.chunkSize)
 	const fc = FONT_CONFIG[font]
 	const { before, orp, after } = getORP(word)
 	const wordOpensQuote = /^[""'«]/.test(word)
@@ -78,64 +70,59 @@ export function WordDisplay({
 				? 'clamp(1.25rem, 3vw, 2.25rem)'
 				: 'clamp(1.5rem, 3.5vw, 2.75rem)'
 
+	// ORP is always at exact horizontal AND vertical center.
+	// Fixed height + line-height prevents vertical jumping between words.
 	return (
-		<>
-			<FocusGuides />
-			{/*
-			 * Word display — ORP is always at exact horizontal AND vertical center.
-			 * Fixed height + line-height prevents vertical jumping between words.
-			 */}
-			<div className="relative w-full" style={{ height: '4.5rem' }}>
-				{inQuote && !wordOpensQuote && <GhostQuote side="left" family={fc.family} />}
-				{inQuote && !wordClosesQuote && <GhostQuote side="right" family={fc.family} />}
-				{chunkSize === 1 ? (
-					<div
-						className="absolute"
+		<div className="relative w-full" style={{ height: '4.5rem' }}>
+			{inQuote && !wordOpensQuote && <GhostQuote side="left" family={fc.family} />}
+			{inQuote && !wordClosesQuote && <GhostQuote side="right" family={fc.family} />}
+			{chunkSize === 1 ? (
+				<div
+					className="absolute"
+					style={{
+						left: '50%',
+						top: '50%',
+						transform: `translate(-${fc.orpWidth + 0.5}ch, -50%)`,
+						fontFamily: fc.family,
+						fontSize: orpFontSize,
+						fontWeight: 700,
+						lineHeight: '4.5rem',
+						whiteSpace: 'pre',
+						userSelect: 'none',
+					}}
+				>
+					<span
+						className="inline-block text-right text-word-before"
+						style={{ width: `${fc.orpWidth}ch` }}
+					>
+						{before}
+					</span>
+					<span
+						className="text-amber-500"
 						style={{
-							left: '50%',
-							top: '50%',
-							transform: `translate(-${fc.orpWidth + 0.5}ch, -50%)`,
-							fontFamily: fc.family,
-							fontSize: orpFontSize,
-							fontWeight: 700,
-							lineHeight: '4.5rem',
-							whiteSpace: 'pre',
-							userSelect: 'none',
+							textShadow:
+								'0 0 var(--orp-glow-radius) var(--color-orp-glow)',
 						}}
 					>
-						<span
-							className="inline-block text-right text-word-before"
-							style={{ width: `${fc.orpWidth}ch` }}
-						>
-							{before}
-						</span>
-						<span
-							className="text-amber-500"
-							style={{
-								textShadow:
-									'0 0 var(--orp-glow-radius) var(--color-orp-glow)',
-							}}
-						>
-							{orp}
-						</span>
-						<span className="text-word">{after}</span>
-					</div>
-				) : (
-					<div
-						className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center px-6 text-word"
-						style={{
-							fontFamily: fc.family,
-							fontSize: chunkFontSize,
-							fontWeight: 700,
-							lineHeight: 1.2,
-							maxWidth: '90vw',
-							userSelect: 'none',
-						}}
-					>
-						{chunk?.text || ''}
-					</div>
-				)}
-			</div>
-		</>
+						{orp}
+					</span>
+					<span className="text-word">{after}</span>
+				</div>
+			) : (
+				<div
+					className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center px-6 text-word"
+					style={{
+						fontFamily: fc.family,
+						fontSize: chunkFontSize,
+						fontWeight: 700,
+						lineHeight: 1.2,
+						maxWidth: '90vw',
+						userSelect: 'none',
+					}}
+				>
+					{chunk?.text || ''}
+				</div>
+			)}
+		</div>
 	)
 }

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Chapter } from '../../schema'
-import type { Sentence } from './sentences'
+import { usePlayback, usePlaybackActions } from '../../playback'
+import { useSentences, type Sentence } from './sentences'
 
 const SentenceRow = memo(function SentenceRow({
 	sentence: s,
@@ -72,19 +72,13 @@ const SentenceRow = memo(function SentenceRow({
 	)
 })
 
-export const SentenceNav = memo(function SentenceNav({
-	words,
-	sentences,
-	chapters,
-	currentSentenceIdx,
-	onJump,
-}: {
-	words: string[]
-	sentences: Sentence[]
-	chapters: Chapter[]
-	currentSentenceIdx: number
-	onJump: (idx: number) => void
-}) {
+export function SentenceNav() {
+	const words = usePlayback((s) => s.doc.words)
+	const delays = usePlayback((s) => s.doc.delays)
+	const chapters = usePlayback((s) => s.doc.chapters)
+	const { sentences, wordToSentence } = useSentences(words, delays)
+	const currentSentenceIdx = usePlayback((s) => wordToSentence[s.idx] ?? 0)
+	const onJump = usePlaybackActions().jumpTo
 	const chapterLabels = useMemo(
 		() =>
 			sentences.map((s, i) =>
@@ -152,4 +146,4 @@ export const SentenceNav = memo(function SentenceNav({
 			</div>
 		</div>
 	)
-})
+}
