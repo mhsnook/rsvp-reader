@@ -1,118 +1,96 @@
 import { z } from 'zod'
 import {
-	ChapterSchema,
-	SavedPositionSchema,
 	savedRecords,
+	type Chapter,
 	type ChunkSize,
 	type FontChoice,
 	type Palette,
 	type SavedPositions,
 } from './schema'
-import type { Chapter } from './extractEpubText'
 
-function readRaw(key: string): string | null {
-	try {
-		return localStorage.getItem(key)
-	} catch {
-		return null
-	}
-}
+const { positions, texts, chapters, palette, font, chunkSize } = savedRecords
+type SavedRecord = (typeof savedRecords)[keyof typeof savedRecords]
+type Collection = typeof positions | typeof texts | typeof chapters
+type Setting = typeof palette | typeof font | typeof chunkSize
 
-function writeRaw(key: string, value: string) {
+function read(rec: SavedRecord): unknown {
 	try {
-		localStorage.setItem(key, value)
-	} catch {
-		// Storage full or unavailable: keep reading, just without saving.
-	}
-}
-
-function readJson(key: string): unknown {
-	const raw = readRaw(key)
-	if (raw === null) return undefined
-	try {
+		const raw = localStorage.getItem(rec.key)
+		if (raw === null || rec.encoding === 'text') return raw
 		return JSON.parse(raw)
 	} catch {
 		return undefined
 	}
 }
 
+function write(rec: SavedRecord, value: unknown) {
+	try {
+		localStorage.setItem(
+			rec.key,
+			rec.encoding === 'text' ? String(value) : JSON.stringify(value),
+		)
+	} catch {
+		// Storage full or unavailable: keep reading, just without saving.
+	}
+}
+
+function loadSetting<R extends Setting>(
+	rec: R,
+	fallback: z.infer<R['schema']>,
+): z.infer<R['schema']> {
+	const parsed = rec.schema.safeParse(read(rec))
+	return parsed.success ? (parsed.data as z.infer<R['schema']>) : fallback
+}
+
 /**
- * Drops entries that fail `entry` instead of discarding the whole record, so
- * one bad entry cannot wipe every other saved text on the next write.
+ * Drops entries that fail the record's value schema instead of discarding the
+ * whole record, so one bad entry cannot wipe every other saved text on the
+ * next write.
  */
-function readEntries<T>(key: string, entry: z.ZodType<T>): Record<string, T> {
-	const all = z.record(z.string(), z.unknown()).safeParse(readJson(key))
-	if (!all.success) return {}
-	const out: Record<string, T> = {}
+function loadCollection<R extends Collection>(
+	rec: R,
+): Record<string, z.infer<R['schema']['valueType']>> {
+	const all = z.record(z.string(), z.unknown()).safeParse(read(rec))
+	const out: Record<string, z.infer<R['schema']['valueType']>> = {}
+	if (!all.success) return out
 	for (const [k, v] of Object.entries(all.data)) {
-		const parsed = entry.safeParse(v)
-		if (parsed.success) out[k] = parsed.data
+		const parsed = rec.schema.valueType.safeParse(v)
+		if (parsed.success) out[k] = parsed.data as z.infer<R['schema']['valueType']>
 	}
 	return out
 }
 
-const { positions, texts, chapters, palette, font, chunkSize } = savedRecords
-
-export function loadPositions(): SavedPositions {
-	return readEntries(positions.key, SavedPositionSchema)
+function saveEntry<R extends Collection>(
+	rec: R,
+	hash: string,
+	value: z.infer<R['schema']['valueType']>,
+) {
+	const all = loadCollection(rec)
+	all[hash] = value
+	write(rec, all)
 }
 
-export function savePosition(
+export const loadPositions = (): SavedPositions => loadCollection(positions)
+export const savePosition = (
 	hash: string,
 	name: string,
 	idx: number,
 	wpm: number,
 	wordCount: number,
-) {
-	const all = loadPositions()
-	all[hash] = { name, idx, wpm, wordCount, updatedAt: Date.now() }
-	writeRaw(positions.key, JSON.stringify(all))
+) => saveEntry(positions, hash, { name, idx, wpm, wordCount, updatedAt: Date.now() })
+
+export const loadTexts = (): Record<string, string> => loadCollection(texts)
+export const saveText = (hash: string, text: string) => saveEntry(texts, hash, text)
+
+export const loadChapters = (hash: string): Chapter[] =>
+	loadCollection(chapters)[hash] ?? []
+export const saveChapters = (hash: string, chaps: Chapter[]) => {
+	if (chaps.length > 0) saveEntry(chapters, hash, chaps)
 }
 
-export function loadText(hash: string): string | null {
-	return readEntries(texts.key, z.string())[hash] ?? null
-}
-
-export function saveText(hash: string, text: string) {
-	const all = readEntries(texts.key, z.string())
-	all[hash] = text
-	writeRaw(texts.key, JSON.stringify(all))
-}
-
-export function loadChapters(hash: string): Chapter[] {
-	return readEntries(chapters.key, z.array(ChapterSchema))[hash] ?? []
-}
-
-export function saveChapters(hash: string, chaps: Chapter[]) {
-	if (chaps.length === 0) return
-	const all = readEntries(chapters.key, z.array(ChapterSchema))
-	all[hash] = chaps
-	writeRaw(chapters.key, JSON.stringify(all))
-}
-
-export function loadPalette(): Palette {
-	const parsed = palette.schema.safeParse(readRaw(palette.key))
-	return parsed.success ? parsed.data : 'light'
-}
-
-export function savePalette(value: Palette) {
-	writeRaw(palette.key, value)
-}
-
-export function loadFont(): FontChoice {
-	const parsed = font.schema.safeParse(readRaw(font.key))
-	return parsed.success ? parsed.data : 'mono'
-}
-
-export function saveFont(value: FontChoice) {
-	writeRaw(font.key, value)
-}
-
-export function loadChunkSize(): ChunkSize {
-	const parsed = chunkSize.schema.safeParse(readJson(chunkSize.key))
-	return parsed.success ? parsed.data : 1
-}
-
-export function saveChunkSize(value: ChunkSize) {
-	writeRaw(chunkSize.key, JSON.stringify(value))
-}
+export const loadPalette = () => loadSetting(palette, 'light')
+export const savePalette = (v: Palette) => write(palette, v)
+export const loadFont = () => loadSetting(font, 'mono')
+export const saveFont = (v: FontChoice) => write(font, v)
+export const loadChunkSize = () => loadSetting(chunkSize, 1)
+export const saveChunkSize = (v: ChunkSize) => write(chunkSize, v)

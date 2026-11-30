@@ -5,9 +5,10 @@ import {
 	type DragEvent,
 	type ReactNode,
 } from 'react'
-import { extractEpubContent, type Chapter } from '../extractEpubText'
+import { extractEpubContent } from '../extractEpubText'
+import type { Chapter } from '../schema'
 import { extractPdfText } from '../pdf'
-import { loadPositions, loadText } from '../storage'
+import { loadPositions, loadTexts } from '../storage'
 import { Modal } from '../components/Modal'
 import { defaultName } from '../usePlayback'
 
@@ -15,7 +16,6 @@ export function InputScreen({
 	settings,
 	onOpen,
 }: {
-	/** Font and palette controls, shown in the header. */
 	settings: ReactNode
 	onOpen: (text: string, name: string, chapters?: Chapter[]) => void
 }) {
@@ -25,6 +25,7 @@ export function InputScreen({
 	const [dragOver, setDragOver] = useState(false)
 	const [showInfo, setShowInfo] = useState(false)
 	const [saved] = useState(loadPositions)
+	const [savedTexts] = useState(loadTexts)
 	const fileInputRef = useRef<HTMLInputElement>(null)
 
 	const savedList = Object.entries(saved)
@@ -194,7 +195,7 @@ export function InputScreen({
 						</p>
 						<div className="flex flex-col gap-2">
 							{savedList.map((s) => {
-								const text = loadText(s.hash)
+								const text = savedTexts[s.hash]
 								return (
 									<div
 										key={s.hash}

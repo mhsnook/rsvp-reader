@@ -1,6 +1,12 @@
 import './index.css'
 import { useCallback, useState } from 'react'
-import { InitialStateSchema, type ChunkSize, type FontChoice, type InitialState } from './schema'
+import {
+	InitialStateSchema,
+	type Chapter,
+	type ChunkSize,
+	type FontChoice,
+	type InitialState,
+} from './schema'
 import {
 	loadChunkSize,
 	loadFont,
@@ -9,11 +15,10 @@ import {
 	saveFont,
 	savePalette,
 } from './storage'
-import { defaultName, useAutosave, usePlayback, type OpenReading } from './usePlayback'
+import { useAutosave, usePlayback } from './usePlayback'
 import { FontPicker, PaletteToggle } from './components/buttons'
 import { InputScreen } from './screens/InputScreen'
 import { ReadScreen } from './screens/ReadScreen'
-import type { Chapter } from './extractEpubText'
 
 type Screen = 'input' | 'read'
 
@@ -26,19 +31,16 @@ export interface RSVPReaderProps {
 	initial?: InitialState
 }
 
-function toOpenReading(initial: InitialState | undefined): OpenReading | undefined {
+function validInitial(initial: InitialState | undefined): InitialState | undefined {
 	if (initial === undefined) return undefined
 	const parsed = InitialStateSchema.safeParse(initial)
-	if (!parsed.success) {
-		console.warn('RSVPReader: ignoring invalid initial state', parsed.error)
-		return undefined
-	}
-	const { text, name, ...rest } = parsed.data
-	return { text, name: name ?? defaultName(text), ...rest }
+	if (parsed.success) return parsed.data
+	console.warn('RSVPReader: ignoring invalid initial state', parsed.error)
+	return undefined
 }
 
 export default function RSVPReader({ initial }: RSVPReaderProps) {
-	const [start] = useState(() => toOpenReading(initial))
+	const [start] = useState(() => validInitial(initial))
 	const [palette, setPalette] = useState(loadPalette)
 	const [font, setFont] = useState(loadFont)
 	const [chunkSize, setChunkSize] = useState(loadChunkSize)
@@ -47,9 +49,9 @@ export default function RSVPReader({ initial }: RSVPReaderProps) {
 		playback.words.length > 0 ? 'read' : 'input',
 	)
 	const [focusMode, setFocusMode] = useState(
-		() => screen === 'read' && (initial?.focusMode ?? false),
+		() => screen === 'read' && (start?.focusMode ?? false),
 	)
-	useAutosave(playback, screen === 'read')
+	useAutosave(playback.save, screen === 'read')
 
 	const togglePalette = useCallback(() => {
 		setPalette((p) => {

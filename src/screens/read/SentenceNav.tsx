@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Chapter } from '../../extractEpubText'
+import type { Chapter } from '../../schema'
 
 interface Sentence {
 	start: number
@@ -46,6 +46,18 @@ export function SentenceNav({
 		return 0
 	}, [idx, sentences])
 
+	const chapterLabels = useMemo(
+		() =>
+			sentences.map((s, i) =>
+				chapters.find(
+					(ch) =>
+						ch.startIdx >= s.start &&
+						ch.startIdx < (sentences[i + 1]?.start ?? words.length),
+				),
+			),
+		[sentences, chapters, words.length],
+	)
+
 	const [hoveredSentence, setHoveredSentence] = useState<number | null>(null)
 	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 	const sidebarRef = useRef<HTMLDivElement>(null)
@@ -80,11 +92,7 @@ export function SentenceNav({
 				{sentences.map((s, i) => {
 					const isCurrent = i === currentSentenceIdx
 					const isPast = i < currentSentenceIdx
-					const chapterLabel = chapters.find(
-						(ch) =>
-							ch.startIdx >= s.start &&
-							ch.startIdx < (sentences[i + 1]?.start ?? words.length),
-					)
+					const chapterLabel = chapterLabels[i]
 					return (
 						<div key={s.start} className="relative">
 							{chapterLabel && (

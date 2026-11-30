@@ -1,6 +1,6 @@
 import { useState, type ButtonHTMLAttributes } from 'react'
 import { FONT_CONFIG } from '../fonts'
-import type { FontChoice, Palette } from '../schema'
+import { FontChoiceSchema, type FontChoice, type Palette } from '../schema'
 import { Modal } from './Modal'
 
 export function GhostButton({
@@ -68,12 +68,7 @@ export function FontPicker({
 						Reading Font
 					</h2>
 					<div className="flex flex-col gap-3">
-						{(
-							Object.entries(FONT_CONFIG) as [
-								FontChoice,
-								(typeof FONT_CONFIG)[FontChoice],
-							][]
-						).map(([key, cfg]) => (
+						{FontChoiceSchema.options.map((key) => (
 							<button
 								key={key}
 								onClick={() => {
@@ -88,11 +83,11 @@ export function FontPicker({
 							>
 								<p
 									className={`text-2xl font-bold mb-1 ${font === key ? 'text-amber-600' : 'text-ink'}`}
-									style={{ fontFamily: cfg.family }}
+									style={{ fontFamily: FONT_CONFIG[key].family }}
 								>
 									The quick brown fox
 								</p>
-								<p className="text-xs text-ink-muted">{cfg.label}</p>
+								<p className="text-xs text-ink-muted">{FONT_CONFIG[key].label}</p>
 							</button>
 						))}
 					</div>

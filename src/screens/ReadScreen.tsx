@@ -1,53 +1,54 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FONT_CONFIG } from '../fonts'
-import { CHUNK_SIZES, type ChunkSize, type FontChoice } from '../schema'
-import type { Playback } from '../usePlayback'
+import { CHUNK_SIZES, MAX_WPM, MIN_WPM, type ChunkSize, type FontChoice } from '../schema'
+import { WPM_STEP, type Playback } from '../usePlayback'
 import { GhostButton, PlayButton } from '../components/buttons'
 import { WordDisplay } from './read/WordDisplay'
 import { SentenceNav } from './read/SentenceNav'
 
 function useReaderKeys(
 	p: Playback,
-	focusMode: boolean,
 	setFocusMode: (f: boolean | ((f: boolean) => boolean)) => void,
 ) {
 	const { togglePlay, rewind, forward, faster, slower, dismissChapter } = p
 	useEffect(() => {
-		const handler = (e: globalThis.KeyboardEvent) => {
-			if (e.code === 'Space') {
-				e.preventDefault()
-				togglePlay()
-			}
-			if (e.code === 'ArrowLeft') {
-				e.preventDefault()
+		const actions: Record<string, () => void> = {
+			Space: togglePlay,
+			ArrowLeft: () => {
 				dismissChapter()
 				rewind()
-			}
-			if (e.code === 'ArrowRight') {
-				e.preventDefault()
+			},
+			ArrowRight: () => {
 				dismissChapter()
 				forward()
-			}
-			if (e.code === 'ArrowUp') {
-				e.preventDefault()
-				faster()
-			}
-			if (e.code === 'ArrowDown') {
-				e.preventDefault()
-				slower()
-			}
-			if (e.key === 'f' || e.key === 'F') {
-				e.preventDefault()
-				setFocusMode((f) => !f)
-			}
-			if (e.code === 'Escape' && focusMode) {
-				e.preventDefault()
-				setFocusMode(false)
-			}
+			},
+			ArrowUp: faster,
+			ArrowDown: slower,
+			Escape: () => setFocusMode(false),
+			f: () => setFocusMode((f) => !f),
+		}
+		const handler = (e: globalThis.KeyboardEvent) => {
+			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+				return
+			const action = actions[e.code] ?? actions[e.key.toLowerCase()]
+			if (!action) return
+			e.preventDefault()
+			action()
 		}
 		window.addEventListener('keydown', handler)
 		return () => window.removeEventListener('keydown', handler)
-	}, [togglePlay, rewind, forward, faster, slower, dismissChapter, focusMode, setFocusMode])
+	}, [togglePlay, rewind, forward, faster, slower, dismissChapter, setFocusMode])
+}
+
+function TransportButtons({ p, onBack }: { p: Playback; onBack: () => void }) {
+	return (
+		<>
+			<GhostButton onClick={onBack}>← back</GhostButton>
+			<GhostButton onClick={p.rewind}>↩ 5s</GhostButton>
+			<PlayButton playing={p.playing} onClick={p.togglePlay} />
+			<GhostButton onClick={p.forward}>5s ↪</GhostButton>
+		</>
+	)
 }
 
 function ChapterOverlay({
@@ -115,6 +116,7 @@ function ProgressPanel({ p }: { p: Playback }) {
 				items-center md:items-stretch md:justify-center
 				gap-3 md:gap-0
 				order-1 md:order-none
+				text-center
 			"
 		>
 			<p className="text-[9px] tracking-[0.35em] text-amber-600 uppercase md:mb-5 shrink-0">
@@ -184,10 +186,9 @@ export function ReadScreen({
 	focusMode: boolean
 	setFocusMode: (f: boolean | ((f: boolean) => boolean)) => void
 	onBack: () => void
-	/** Font and palette controls, shown in the controls bar. */
 	settings: ReactNode
 }) {
-	useReaderKeys(p, focusMode, setFocusMode)
+	useReaderKeys(p, setFocusMode)
 	const isTouchDevice = useMemo(() => navigator.maxTouchPoints > 0, [])
 	const word = p.words[p.idx] || ''
 	const inQuote = (p.quoteDepths[p.idx] || 0) > 0
@@ -235,10 +236,7 @@ export function ReadScreen({
 						className="absolute bottom-4 left-4 flex items-center gap-2 z-30"
 						onClick={(e) => e.stopPropagation()}
 					>
-						<GhostButton onClick={onBack}>← back</GhostButton>
-						<GhostButton onClick={p.rewind}>↩ 5s</GhostButton>
-						<PlayButton playing={p.playing} onClick={p.togglePlay} />
-						<GhostButton onClick={p.forward}>5s ↪</GhostButton>
+						<TransportButtons p={p} onBack={onBack} />
 						<GhostButton
 							onClick={() => setFocusMode(false)}
 							className="ml-2"
@@ -262,18 +260,15 @@ export function ReadScreen({
 
 			{!focusMode && (
 				<div className="flex flex-wrap items-center gap-2 md:gap-4 px-3 md:px-6 py-2 md:py-0 border-t border-rule bg-surface order-4 md:order-none md:col-span-3">
-					<GhostButton onClick={onBack}>← back</GhostButton>
-					<GhostButton onClick={p.rewind}>↩ 5s</GhostButton>
-					<PlayButton playing={p.playing} onClick={p.togglePlay} />
-					<GhostButton onClick={p.forward}>5s ↪</GhostButton>
+					<TransportButtons p={p} onBack={onBack} />
 
 					<div className="flex items-center gap-2.5 flex-1 min-w-[140px] max-w-72">
 						<span className="text-xs text-ink-muted whitespace-nowrap">{p.wpm} wpm</span>
 						<input
 							type="range"
-							min={80}
-							max={1000}
-							step={20}
+							min={MIN_WPM}
+							max={MAX_WPM}
+							step={WPM_STEP}
 							value={p.wpm}
 							onChange={(e) => p.setWpm(Number(e.target.value))}
 							className="flex-1 accent-amber-500 h-1"
@@ -299,7 +294,6 @@ export function ReadScreen({
 
 					{settings}
 
-					{/* Mobile: clickable index for jump-to */}
 					<span
 						onClick={() => {
 							const input = window.prompt(

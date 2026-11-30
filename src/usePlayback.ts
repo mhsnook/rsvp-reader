@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { chunkWords, tokenize } from './tokenizer'
-import type { Chapter } from './extractEpubText'
-import { MAX_WPM, MIN_WPM } from './schema'
+import { MAX_WPM, MIN_WPM, type Chapter, type InitialState } from './schema'
 import {
 	loadChapters,
 	loadPositions,
@@ -11,19 +10,14 @@ import {
 } from './storage'
 
 const DEFAULT_WPM = 300
-const WPM_STEP = 20
+export const WPM_STEP = 20
 
-export interface OpenReading {
-	text: string
-	name: string
-	/** Chapters from the importer. Omitted: use the chapters saved for this text. */
-	chapters?: Chapter[]
-	/** Omitted: resume at the saved position. */
-	idx?: number
-	/** Omitted: the saved wpm when resuming, else the current wpm. */
-	wpm?: number
-	playing?: boolean
-}
+/**
+ * Omitted `idx` resumes at the saved position; omitted `wpm` uses the saved
+ * wpm only when resuming that way, else the current wpm. Omitted `chapters`
+ * uses the chapters saved for this text.
+ */
+export type OpenReading = Omit<InitialState, 'focusMode'>
 
 interface Doc {
 	words: string[]
@@ -34,14 +28,12 @@ interface Doc {
 	chapters: Chapter[]
 }
 
-interface Prepared {
+interface ReadingState {
 	doc: Doc
 	idx: number
 	wpm: number
 	playing: boolean
 	chapterTitle: string | null
-	text: string
-	newChapters: Chapter[] | undefined
 }
 
 const EMPTY_DOC: Doc = {
@@ -53,7 +45,7 @@ const EMPTY_DOC: Doc = {
 	chapters: [],
 }
 
-export function hashText(words: string[]): string {
+function hashText(words: string[]): string {
 	const sample = words.slice(0, 100).join(' ')
 	let h = 0
 	for (let i = 0; i < sample.length; i++) {
@@ -62,43 +54,48 @@ export function hashText(words: string[]): string {
 	return 'rsvp_' + (h >>> 0).toString(36)
 }
 
-/** The name a pasted text gets: its first five words. */
 export function defaultName(text: string): string {
 	return text.trim().split(/\s+/).slice(0, 5).join(' ') + '…'
 }
 
-function prepare(input: OpenReading, currentWpm: number): Prepared | null {
+function prepare(input: OpenReading, currentWpm: number): ReadingState | null {
 	const { words, delays, quoteDepth } = tokenize(input.text)
 	if (words.length === 0) return null
 	const hash = hashText(words)
 	const saved = loadPositions()[hash]
 	const chapters = input.chapters || loadChapters(hash)
 
-	const savedIdx =
-		saved && saved.idx > 0 && saved.idx < words.length ? saved.idx : 0
-	const idx =
-		input.idx !== undefined ? Math.min(input.idx, words.length - 1) : savedIdx
-	const wpm = input.wpm ?? (savedIdx > 0 && saved ? saved.wpm : currentWpm)
+	const resumeIdx =
+		input.idx === undefined && saved && saved.idx > 0 && saved.idx < words.length
+			? saved.idx
+			: undefined
+	const idx = Math.min(input.idx ?? resumeIdx ?? 0, words.length - 1)
+	const wpm = input.wpm ?? (resumeIdx !== undefined && saved ? saved.wpm : currentWpm)
 	const playing = input.playing ?? false
 
 	const firstChapter =
 		idx === 0 && !playing ? chapters.find((ch) => ch.startIdx === 0) : undefined
 
 	return {
-		doc: { words, delays, quoteDepths: quoteDepth, name: input.name, hash, chapters },
+		doc: {
+			words,
+			delays,
+			quoteDepths: quoteDepth,
+			name: input.name ?? defaultName(input.text),
+			hash,
+			chapters,
+		},
 		idx,
 		wpm,
 		playing,
 		chapterTitle: firstChapter ? firstChapter.title : null,
-		text: input.text,
-		newChapters: input.chapters,
 	}
 }
 
-function persist(p: Prepared) {
-	savePosition(p.doc.hash, p.doc.name, p.idx, p.wpm, p.doc.words.length)
-	saveText(p.doc.hash, p.text)
-	if (p.newChapters) saveChapters(p.doc.hash, p.newChapters)
+function persist(input: OpenReading, r: ReadingState) {
+	savePosition(r.doc.hash, r.doc.name, r.idx, r.wpm, r.doc.words.length)
+	saveText(r.doc.hash, input.text)
+	if (input.chapters) saveChapters(r.doc.hash, input.chapters)
 }
 
 /**
@@ -106,7 +103,11 @@ function persist(p: Prepared) {
  * first render only, so the read screen can render at that word immediately.
  */
 export function usePlayback(chunkSize: number, initial?: OpenReading) {
-	const [start] = useState(() => (initial ? prepare(initial, DEFAULT_WPM) : null))
+	const [first] = useState(() => {
+		const state = initial && prepare(initial, DEFAULT_WPM)
+		return initial && state ? { input: initial, state } : null
+	})
+	const start = first?.state
 	const [doc, setDoc] = useState<Doc>(start?.doc ?? EMPTY_DOC)
 	const [idx, setIdx] = useState(start?.idx ?? 0)
 	const [wpm, setWpmRaw] = useState(start?.wpm ?? DEFAULT_WPM)
@@ -122,8 +123,8 @@ export function usePlayback(chunkSize: number, initial?: OpenReading) {
 	}, [idx, wpm])
 
 	useEffect(() => {
-		if (start) persist(start)
-	}, [start])
+		if (first) persist(first.input, first.state)
+	}, [first])
 
 	const { words, delays, chapters } = doc
 
@@ -144,7 +145,7 @@ export function usePlayback(chunkSize: number, initial?: OpenReading) {
 		setWpmRaw(p.wpm)
 		setPlaying(p.playing)
 		setChapterTitle(p.chapterTitle)
-		persist(p)
+		persist(input, p)
 		return true
 	}, [])
 
@@ -179,7 +180,7 @@ export function usePlayback(chunkSize: number, initial?: OpenReading) {
 		[words.length],
 	)
 
-	/** Play/pause; on a chapter interstitial, dismisses it and plays. */
+	/** On a chapter interstitial, dismisses it and plays. */
 	const togglePlay = useCallback(() => {
 		if (chapterTitle !== null) {
 			setChapterTitle(null)
@@ -245,7 +246,11 @@ export function usePlayback(chunkSize: number, initial?: OpenReading) {
 	}, [playing, wpm, words.length, currentChunkIdx, currentChunk, chunks, chapters])
 
 	return {
-		...doc,
+		words,
+		delays,
+		chapters,
+		quoteDepths: doc.quoteDepths,
+		name: doc.name,
 		idx,
 		wpm,
 		playing,
@@ -267,9 +272,7 @@ export function usePlayback(chunkSize: number, initial?: OpenReading) {
 
 export type Playback = ReturnType<typeof usePlayback>
 
-/** Saves the reading position every few seconds while `active`. */
-export function useAutosave(playback: Playback, active: boolean) {
-	const { save } = playback
+export function useAutosave(save: () => void, active: boolean) {
 	useEffect(() => {
 		if (!active) return
 		const id = setInterval(save, 3000)

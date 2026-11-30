@@ -1,10 +1,8 @@
 import JSZip from 'jszip'
 import { tokenize } from './tokenizer'
+import type { Chapter } from './schema'
 
-export interface Chapter {
-	title: string
-	startIdx: number
-}
+export type { Chapter }
 
 const BLOCK_TAGS = new Set([
 	'P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
