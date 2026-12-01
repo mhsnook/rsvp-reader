@@ -56,10 +56,16 @@ function TransportButtons({ onBack }: { onBack: () => void }) {
 	const { rewind, forward } = usePlaybackActions()
 	return (
 		<>
-			<GhostButton onClick={onBack}>← back</GhostButton>
-			<GhostButton onClick={rewind}>↩ 5s</GhostButton>
+			<GhostButton onClick={onBack} data-testid="back-button">
+				← back
+			</GhostButton>
+			<GhostButton onClick={rewind} data-testid="rewind-button" aria-label="Back 5 seconds">
+				↩ 5s
+			</GhostButton>
 			<PlayToggle />
-			<GhostButton onClick={forward}>5s ↪</GhostButton>
+			<GhostButton onClick={forward} data-testid="forward-button" aria-label="Forward 5 seconds">
+				5s ↪
+			</GhostButton>
 		</>
 	)
 }
@@ -76,6 +82,8 @@ function WpmControl() {
 				max={MAX_WPM}
 				step={WPM_STEP}
 				value={wpm}
+				data-testid="wpm-slider"
+				aria-label="Words per minute"
 				onChange={(e) => setWpm(Number(e.target.value))}
 				className="flex-1 accent-amber-500 h-1"
 			/>
@@ -87,11 +95,17 @@ function ChunkSizePicker() {
 	const chunkSize = usePlayback((s) => s.chunkSize)
 	const { setChunkSize } = usePlaybackActions()
 	return (
-		<div className="flex items-center gap-1 text-ink-muted text-[11px]" title="Words per chunk">
+		<div
+			className="flex items-center gap-1 text-ink-muted text-[11px]"
+			title="Words per chunk"
+			data-testid="chunk-picker"
+		>
 			<span className="hidden sm:inline mr-1">chunk</span>
 			{CHUNK_SIZES.map((n) => (
 				<button
 					key={n}
+					data-key={n}
+					aria-pressed={chunkSize === n}
 					onClick={() => setChunkSize(n)}
 					className={`w-6 h-6 rounded text-[11px] cursor-pointer transition-colors ${
 						chunkSize === n
@@ -111,16 +125,18 @@ function MobileJump() {
 	const total = usePlayback((s) => s.doc.words.length)
 	const { jumpTo } = usePlaybackActions()
 	return (
-		<span
+		<button
+			type="button"
 			onClick={() => {
 				const input = window.prompt(`Jump to word index (0–${total - 1}):`, String(idx))
 				if (input !== null) jumpTo(parseInt(input, 10))
 			}}
+			data-testid="mobile-jump"
 			className="md:hidden text-[11px] text-ink-muted cursor-pointer hover:underline ml-auto"
 			title="Tap to jump to index"
 		>
 			#{idx.toLocaleString()}
-		</span>
+		</button>
 	)
 }
 
@@ -140,6 +156,7 @@ function ChapterOverlay({ font }: { font: FontChoice }) {
 		<div
 			className="fixed inset-0 z-40 flex flex-col items-center justify-center cursor-pointer bg-overlay"
 			onClick={togglePlay}
+			data-testid="chapter-overlay"
 		>
 			<p className="text-xs tracking-[0.3em] uppercase text-ink-muted mb-4">
 				Chapter
@@ -185,20 +202,26 @@ function ProgressBar({ vertical }: { vertical: boolean }) {
 }
 
 function Pct() {
-	return <p className="text-ink font-semibold">{usePct()}%</p>
+	return (
+		<p className="text-ink font-semibold" data-testid="progress-pct">
+			{usePct()}%
+		</p>
+	)
 }
 
 function WordCount({ onClick }: { onClick: (idx: number) => void }) {
 	const idx = usePlayback((s) => s.idx)
 	const total = usePlayback((s) => s.doc.words.length)
 	return (
-		<span
+		<button
+			type="button"
 			onClick={() => onClick(idx)}
+			data-testid="word-count"
 			className="cursor-pointer hover:underline"
 			title="Click to jump to index"
 		>
 			{idx.toLocaleString()} / {total.toLocaleString()} words
-		</span>
+		</button>
 	)
 }
 
@@ -206,7 +229,7 @@ function TimeLeft() {
 	const wpm = usePlayback((s) => s.wpm)
 	const minsLeft = usePlayback((s) => Math.ceil((s.doc.words.length - s.idx) / s.wpm))
 	return (
-		<p className="hidden md:block">
+		<p className="hidden md:block" data-testid="time-left">
 			~{minsLeft < 1 ? '<1' : minsLeft}m left @ {wpm}wpm
 		</p>
 	)
@@ -219,6 +242,7 @@ function ProgressPanel() {
 
 	return (
 		<div
+			data-testid="progress-panel"
 			className="
 				border-b md:border-b-0 md:border-r border-rule
 				px-4 py-2 md:p-5
@@ -240,7 +264,7 @@ function ProgressPanel() {
 			</div>
 			<div className="text-xs text-ink-muted leading-loose md:mt-5 md:h-20 overflow-hidden shrink-0">
 				<Pct />
-				<p className="hidden md:block">
+				<div className="hidden md:block">
 					{jumpInput !== null ? (
 						<form
 							onSubmit={(e) => {
@@ -254,6 +278,8 @@ function ProgressPanel() {
 								type="text"
 								inputMode="numeric"
 								autoFocus
+								data-testid="jump-input"
+								aria-label="Jump to word"
 								value={jumpInput}
 								onChange={(e) => setJumpInput(e.target.value)}
 								onBlur={() => setJumpInput(null)}
@@ -264,7 +290,7 @@ function ProgressPanel() {
 					) : (
 						<WordCount onClick={(idx) => setJumpInput(String(idx))} />
 					)}
-				</p>
+				</div>
 				<TimeLeft />
 			</div>
 		</div>
@@ -290,6 +316,8 @@ export function ReadScreen({
 
 	return (
 		<div
+			data-testid="read-screen"
+			data-focus-mode={focusMode}
 			className={`bg-page text-ink font-sans h-screen overflow-hidden transition-colors duration-300 grid
 				${
 					focusMode
@@ -314,7 +342,10 @@ export function ReadScreen({
 				<WordDisplay font={font} />
 
 				{name && !focusMode && (
-					<p className="absolute bottom-4 text-[11px] text-ink-faint truncate max-w-xs">
+					<p
+						className="absolute bottom-4 text-[11px] text-ink-faint truncate max-w-xs"
+						data-testid="reading-name"
+					>
 						{name}
 					</p>
 				)}
@@ -329,6 +360,8 @@ export function ReadScreen({
 							onClick={() => setFocusMode(false)}
 							className="ml-2"
 							title="Exit focus mode (f)"
+							data-testid="exit-focus"
+							aria-label="Exit focus mode"
 						>
 							✕
 						</GhostButton>

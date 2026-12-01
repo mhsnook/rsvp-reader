@@ -40,7 +40,7 @@ export function hasLongNumber(word: string): boolean {
 export function smartifyQuotes(text: string): string {
 	// Double quotes: " at word boundary
 	// Opening: after whitespace, start of string, or opening paren/bracket
-	text = text.replace(/(^|[\s(\[{])"(?=\S)/gm, '$1\u201c')
+	text = text.replace(/(^|[\s([{])"(?=\S)/gm, '$1\u201c')
 	// Closing: before whitespace, end of string, or punctuation
 	text = text.replace(/"(?=[\s,.;:!?\-)\]}\n]|$)/gm, '\u201d')
 	// Any remaining straight double quotes — guess by toggle parity
@@ -56,7 +56,7 @@ export function smartifyQuotes(text: string): string {
 
 	// Single quotes: trickier due to apostrophes
 	// Opening: after whitespace/start before a letter (not mid-word)
-	text = text.replace(/(^|[\s(\[{])'(?=[a-zA-Z])/gm, '$1\u2018')
+	text = text.replace(/(^|[\s([{])'(?=[a-zA-Z])/gm, '$1\u2018')
 	// Closing: after a letter before whitespace/punctuation/end
 	// But NOT contractions like don't, it's, etc.
 	// A closing single quote is typically: letter + ' + (space or punctuation)

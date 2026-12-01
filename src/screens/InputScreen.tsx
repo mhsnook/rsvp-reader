@@ -58,13 +58,18 @@ export function InputScreen({
 	}
 
 	return (
-		<div className="min-h-screen bg-page text-ink font-sans flex items-center justify-center p-4 md:p-8 transition-colors duration-300">
+		<div
+			data-testid="input-screen"
+			className="min-h-screen bg-page text-ink font-sans flex items-center justify-center p-4 md:p-8 transition-colors duration-300"
+		>
 			<div className="max-w-lg w-full">
 				<div className="mb-8 flex items-center justify-between">
 					<div className="flex items-center gap-3">
 						<h1 className="text-2xl font-bold text-ink-strong">RSVP Reader</h1>
 						<button
 							onClick={() => setShowInfo(true)}
+							data-testid="info-button"
+							aria-label="What is RSVP?"
 							className="text-ink-muted hover:text-control-ink-hover w-6 h-6 rounded-full border border-control flex items-center justify-center text-xs cursor-pointer"
 							title="What is this?"
 						>
@@ -79,7 +84,7 @@ export function InputScreen({
 				</p>
 
 				{showInfo && (
-					<Modal onClose={() => setShowInfo(false)}>
+					<Modal onClose={() => setShowInfo(false)} testId="info-modal">
 						<h2 className="text-lg font-bold text-ink-strong mb-3">
 							What is RSVP?
 						</h2>
@@ -134,6 +139,15 @@ export function InputScreen({
 							handleFile(e.dataTransfer.files[0])
 						}}
 						onClick={() => fileInputRef.current?.click()}
+						onKeyDown={(e) => {
+							if (e.key === 'Enter' || e.key === ' ') {
+								e.preventDefault()
+								fileInputRef.current?.click()
+							}
+						}}
+						role="button"
+						tabIndex={0}
+						data-testid="file-drop"
 					>
 						<span className="text-xl">📄</span>
 						<div>
@@ -148,6 +162,7 @@ export function InputScreen({
 							ref={fileInputRef}
 							type="file"
 							accept=".pdf,.txt,.md,.epub"
+							data-testid="file-input"
 							onChange={(e: ChangeEvent<HTMLInputElement>) =>
 								handleFile(e.target.files?.[0])
 							}
@@ -156,7 +171,7 @@ export function InputScreen({
 					</div>
 
 					{error && (
-						<p role="alert" className="text-sm text-red-600">
+						<p role="alert" data-testid="import-error" className="text-sm text-red-600">
 							{error}
 						</p>
 					)}
@@ -169,12 +184,15 @@ export function InputScreen({
 
 					<textarea
 						className="bg-surface border border-control rounded-xl text-ink p-4 text-sm resize-y min-h-28 font-sans outline-none leading-relaxed w-full"
+						data-testid="paste-input"
+						aria-label="Text to read"
 						value={pasteText}
 						onChange={(e) => setPasteText(e.target.value)}
 						placeholder="Paste any text here…"
 					/>
 
 					<button
+						data-testid="start-reading"
 						className={`rounded-xl py-3.5 text-sm font-bold tracking-wide w-full transition-colors ${
 							pasteText.trim()
 								? 'bg-amber-500 text-white cursor-pointer hover:bg-amber-600'
@@ -193,12 +211,13 @@ export function InputScreen({
 						<p className="text-[9px] tracking-[0.35em] text-amber-600 uppercase mb-3">
 							Continue Reading
 						</p>
-						<div className="flex flex-col gap-2">
+						<div className="flex flex-col gap-2" data-testid="continue-reading">
 							{savedList.map((s) => {
 								const text = savedTexts[s.hash]
 								return (
 									<div
 										key={s.hash}
+										data-key={s.hash}
 										className="bg-surface border border-control rounded-lg px-4 py-3 text-sm flex items-center gap-3"
 									>
 										<div className="flex-1 min-w-0">
@@ -211,6 +230,7 @@ export function InputScreen({
 										{text ? (
 											<button
 												onClick={() => onOpen(text, s.name)}
+												data-testid="resume"
 												className="text-ink-muted hover:text-control-ink-hover text-xs shrink-0 cursor-pointer"
 											>
 												Resume →

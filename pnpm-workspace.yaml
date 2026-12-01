@@ -1,0 +1,12 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+patchedDependencies:
+  '@scenetest/scenes': patches/@scenetest__scenes.patch
+permissions:
+  '@scenetest/checks':
+    skills: true
+skills:
+  dirs:
+    - .claude/skills

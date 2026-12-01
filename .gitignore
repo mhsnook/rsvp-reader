@@ -27,3 +27,6 @@ dist-ssr
 
 # Agent worktrees
 .claude/worktrees/
+
+# Scenetest
+scenetest/.reports

@@ -73,7 +73,7 @@ export function WordDisplay({ font }: { font: FontChoice }) {
 	// ORP is always at exact horizontal AND vertical center.
 	// Fixed height + line-height prevents vertical jumping between words.
 	return (
-		<div className="relative w-full" style={{ height: '4.5rem' }}>
+		<div className="relative w-full" style={{ height: '4.5rem' }} data-testid="word-display">
 			{inQuote && !wordOpensQuote && <GhostQuote side="left" family={fc.family} />}
 			{inQuote && !wordClosesQuote && <GhostQuote side="right" family={fc.family} />}
 			{chunkSize === 1 ? (

@@ -25,6 +25,8 @@ export function PlayButton({
 	return (
 		<button
 			onClick={onClick}
+			data-testid="play-button"
+			aria-label={playing ? 'Pause' : 'Play'}
 			className="bg-amber-500 text-white rounded-md px-5 py-1.5 text-sm font-bold cursor-pointer min-w-[72px] hover:bg-amber-600"
 		>
 			{playing ? '⏸' : '▶'}
@@ -40,7 +42,7 @@ export function PaletteToggle({
 	onToggle: () => void
 }) {
 	return (
-		<GhostButton onClick={onToggle}>
+		<GhostButton onClick={onToggle} data-testid="palette-toggle">
 			{palette === 'dark' ? '☀ light' : '● dark'}
 		</GhostButton>
 	)
@@ -58,12 +60,14 @@ export function FontPicker({
 		<>
 			<GhostButton
 				onClick={() => setOpen(true)}
+				data-testid="font-button"
+				aria-label="Reading font"
 				style={{ fontFamily: FONT_CONFIG[font].family }}
 			>
 				Aa
 			</GhostButton>
 			{open && (
-				<Modal onClose={() => setOpen(false)} className="max-w-sm">
+				<Modal onClose={() => setOpen(false)} className="max-w-sm" testId="font-picker">
 					<h2 className="text-lg font-bold text-ink-strong mb-4">
 						Reading Font
 					</h2>
@@ -71,6 +75,8 @@ export function FontPicker({
 						{FontChoiceSchema.options.map((key) => (
 							<button
 								key={key}
+								data-key={key}
+								aria-pressed={font === key}
 								onClick={() => {
 									onPick(key)
 									setOpen(false)
